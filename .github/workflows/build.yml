@@ -1,0 +1,45 @@
+# author: fonzes
+name: Build BHTikTok ClearOLED
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: 'Прямая ссылка на расшифрованный TikTok .ipa (необязательно — если оставить пустым, соберётся только .dylib)'
+        required: false
+        default: ''
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Theos
+        uses: theos/setup-theos@v1
+        with:
+          sdks-version: '16.5'
+
+      - name: Build BHTikTok.dylib (arm64 for sideload)
+        run: |
+          make clean
+          make package FINALPACKAGE=1 ARCHS=arm64
+          mkdir -p dist
+          cp .theos/obj/BHTikTok.dylib dist/BHTikTok.dylib
+          cp packages/*.deb dist/ || true
+
+      - name: Inject into TikTok IPA (optional)
+        if: ${{ github.event.inputs.ipa_url != '' }}
+        run: |
+          python3 -m pip install --upgrade https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
+          curl -L "${{ github.event.inputs.ipa_url }}" -o input.ipa
+          cyan -i input.ipa -o dist/TikTok-ClearOLED.ipa -f dist/BHTikTok.dylib --overwrite
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BHTikTok-ClearOLED
+          path: dist/
